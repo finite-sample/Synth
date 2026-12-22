@@ -111,23 +111,7 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
     cfg[names(overrides)] <- overrides
     cfg
   })
-  summaries <- list()
-  paths <- data.frame(
-    spec_id = character(), time = numeric(), observed = numeric(),
-    synthetic = numeric(), gap = numeric()
-  )
-  weights <- data.frame(
-    spec_id = character(), donor = character(), weight = numeric()
-  )
-  failures <- data.frame(
-    spec_id = character(), exception_type = character(), message = character()
-  )
-  warning_log <- data.frame(
-    spec_id = character(), warning_type = character(), message = character()
-  )
-  fits <- list()
-  prepared <- list()
-
+  records <- list()
   check_design <- function(cfg, overrides, name) {
     if (!is.list(overrides) || (length(overrides) && (
       is.null(names(overrides)) || any(!nzchar(names(overrides))) ||
@@ -169,10 +153,6 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
   for (name in names(registry)) {
     cfg <- registry[[name]]
     overrides <- specifications[[name]]
-    row <- data.frame(
-      spec_id = name, att = NA_real_, pre_rmse = NA_real_,
-      fit_rmse = NA_real_, n_donors = NA_integer_, status = "failed"
-    )
     output <- .sensitivity_fit(
       panel, cfg, context,
       configure = function(cfg) {
@@ -181,38 +161,24 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
       },
       summarize = summarize
     )
-    row$n_donors <- output$n_donors
-    row$status <- output$status
-    if (output$status == "failed") {
-      failures <- rbind(failures, data.frame(
-        spec_id = name, exception_type = output$exception_type,
-        message = output$message
-      ))
-    } else {
-      row[names(output$statistics)] <- output$statistics
-      fits[[name]] <- output$fit
-      prepared[[name]] <- output$prepared
-      paths <- rbind(paths, cbind(spec_id = name, output$paths))
-      weights <- rbind(weights, cbind(spec_id = name, output$weights))
-    }
-    if (length(output$warnings)) {
-      warning_log <- rbind(warning_log, data.frame(
-        spec_id = name, warning_type = "warning", message = output$warnings
-      ))
-    }
-    summaries[[name]] <- row
+    records[[name]] <- .sensitivity_record(
+      data.frame(spec_id = name),
+      data.frame(att = NA_real_, pre_rmse = NA_real_, fit_rmse = NA_real_),
+      output
+    )
   }
-  estimates <- do.call(rbind, summaries)
-  rownames(estimates) <- NULL
+  result <- .sensitivity_tables(records)
+  result$runs <- lapply(records, `[[`, "run")
   if (length(windows)) {
+    estimates <- result$estimates
     estimates$validation_rmse <- NA_real_
     estimates$validation_status <- "failed"
     for (i in seq_len(nrow(estimates))) {
       name <- estimates$spec_id[i]
-      folds <- validation$validation[validation$validation$spec_id == name, ]
+      folds <- validation$estimates[validation$estimates$spec_id == name, ]
       if (!any(folds$status == "failed")) {
-        paths_subset <- validation$validation_paths[
-          validation$validation_paths$spec_id == name,
+        paths_subset <- validation$paths[
+          validation$paths$spec_id == name,
         ]
         estimates$validation_rmse[i] <- .sensitivity_rms(paths_subset$gap)
         has_warning <- any(folds$status == "warning")
@@ -228,22 +194,17 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
         is.finite(estimates$validation_rmse) &
         estimates$validation_rmse <= validation_max_rmse
     }
+    result$estimates <- estimates
+    result$validation <- validation
   }
-  structure(
-    c(list(
-      estimates = estimates, paths = paths, weights = weights,
-      failures = failures, warnings = warning_log, registry = registry,
-      baseline = baseline, fits = fits, prepared = prepared,
-      metadata = list(
-        validation_windows = windows, validation_max_rmse = validation_max_rmse,
-        treatment_time = treatment_time, att_periods = att_periods,
-        pre_periods = pre, synth_args = synth_args,
-        excluded_donors = excluded_donors, interface = interface,
-        version = as.character(utils::packageVersion("Synth"))
-      )
-    ), validation),
-    class = "synth_sensitivity"
+  result$metadata <- list(
+    baseline = baseline,
+    validation_windows = windows, validation_max_rmse = validation_max_rmse,
+    treatment_time = treatment_time, att_periods = att_periods,
+    pre_periods = pre, synth_args = synth_args,
+    excluded_donors = excluded_donors, interface = interface
   )
+  structure(result, class = "synth_sensitivity")
 }
 
 .sensitivity_rms <- function(values) {
@@ -301,7 +262,9 @@ print.synth_sensitivity <- function(x, ...) {
   invisible(x)
 }
 
-as.data.frame.synth_sensitivity <- function(x, row.names = NULL,
-                                            optional = FALSE, ...) {
+as.data.frame.synth_sensitivity <- function(
+  x, row.names = NULL, # nolint: object_name_linter. S3 generic
+  optional = FALSE, ...
+) {
   as.data.frame(x$estimates, row.names = row.names, optional = optional, ...)
 }

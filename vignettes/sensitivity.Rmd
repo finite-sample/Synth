@@ -42,7 +42,7 @@ specifications <- list(
 res <- synth_sensitivity(smoking, baseline, specifications, att_periods = 1989:2000)
 as.data.frame(res)
 summary(res)
-res$failures
+subset(res$estimates, status == "failed")
 ```
 
 `res$estimates`, also returned by `as.data.frame(res)`, has one row per design.
@@ -66,15 +66,14 @@ The spread across designs is not a confidence interval.
 
 ```{r paths}
 plot(res, type = "paths")
-head(res$weights)
+res$runs$baseline$fit$solution.w
 head(res$paths)
 ```
 
-`res$registry` preserves each merged configuration; `res$baseline` preserves
-the original baseline. `res$metadata` records the common periods, exclusions,
-package version and resolved solver arguments. Native fits and preparation
-objects remain in `res$fits` and `res$prepared`, including predictor weights
-and optimizer output. Save the result with `saveRDS()` alongside the original
+Each entry in `res$runs` records the design in `config`. Successful runs
+also retain the prepared data and native fit, including predictor weights
+and optimizer output. `res$metadata` records the original baseline, common
+periods, exclusions and solver arguments. Save the result with `saveRDS()` alongside the original
 panel and the code declaring the registry.
 
 For the older interface, use `interface = "dataprep"`, specify
@@ -115,7 +114,7 @@ validated <- synth_sensitivity(
   validation_windows = list(1984:1988), validation_max_rmse = 20
 )
 as.data.frame(validated)
-validated$validation
+validated$validation$estimates
 plot(validated, type = "validation")
 summary(validated, validation_only = TRUE)
 ```
@@ -137,11 +136,11 @@ weight per period. If any fold fails, the aggregate is missing. Warning-bearing
 finite scores remain available. The plot names designs with missing scores or
 effects without placing them at arbitrary values.
 
-`validation_paths`, `validation_weights` and `validation_warnings` identify both
-the specification and fold. `validation_registry`, `validation_fits` and
-`validation_prepared` preserve attempted configurations and native objects nested
-by those IDs. Configurations retain their original windows when the original
-design fails its checks; otherwise they record the clipped training windows.
+The validation tables identify both specification and fold. For example,
+`validated$validation$paths` contains only held-out predictions and
+`validated$validation$runs$baseline$fold_1$config` records the first
+training design. A design that fails the initial checks retains its
+original windows.
 With `synth_data`, the internal treatment date of a fold preparation
 object denotes its forecast origin. For either interface, the first held-out
 period is recorded in `metadata$validation_windows`.

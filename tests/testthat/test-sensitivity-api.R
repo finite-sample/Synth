@@ -28,8 +28,8 @@ test_that("synth_args reach the fits", {
   res <- synth_sensitivity(smoking, baseline, list(), 1989:2000,
     synth_args = list(custom.v = c(0.9, 0.1))
   )
-  expect_equal(as.numeric(res$fits$baseline$solution.v), c(0.9, 0.1))
-  expect_equal(res$weights$weight, as.numeric(fit$solution.w))
+  expect_equal(as.numeric(res$runs$baseline$fit$solution.v), c(0.9, 0.1))
+  expect_equal(as.numeric(baseline_weights(res)), as.numeric(fit$solution.w))
   default <- synth_sensitivity(smoking, baseline, list(), 1989:2000)
-  expect_gt(max(abs(res$weights$weight - default$weights$weight)), 0.01)
+  expect_gt(max(abs(baseline_weights(res) - baseline_weights(default))), 0.01)
 })

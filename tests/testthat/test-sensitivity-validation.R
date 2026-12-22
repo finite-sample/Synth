@@ -1,3 +1,7 @@
+fold_weights <- function(result) {
+  result$validation$runs$baseline$fold_1$fit$solution.w
+}
+
 validation_study <- function(panel, specifications = list(), ...) {
   synth_sensitivity(panel, sensitivity_baseline(), specifications, 1989:2000,
     validation_windows = list(1984:1988), ...
@@ -14,18 +18,19 @@ test_that("validation matches manual training and preserves policy estimates", {
   dp <- do.call(synth_data, c(list(panel = smoking), baseline))
   fit <- synth(dp)
   expected <- as.numeric(dp$Y0plot %*% fit$solution.w)
-  expect_equal(res$validation_weights$weight, as.numeric(fit$solution.w))
-  expect_equal(res$validation_paths$synthetic, expected)
+  expect_equal(as.numeric(fold_weights(res)), as.numeric(fit$solution.w))
+  expect_equal(res$validation$paths$synthetic, expected)
   error <- as.numeric(dp$Y1plot) - expected
-  expect_equal(res$validation$rmse, sqrt(mean(error^2)))
-  expect_equal(res$estimates$validation_rmse, res$validation$rmse)
+  expect_equal(res$validation$estimates$rmse, sqrt(mean(error^2)))
+  expect_equal(res$estimates$validation_rmse, res$validation$estimates$rmse)
   full <- synth_sensitivity(smoking, sensitivity_baseline(), list(), 1989:2000)
   expect_equal(res$estimates[names(full$estimates)], full$estimates)
-  expect_equal(res$weights, full$weights)
+  expect_equal(baseline_weights(res), baseline_weights(full))
   expect_equal(res$paths, full$paths)
   expect_equal(res$metadata$treatment_time, 1989)
-  expect_equal(res$baseline, sensitivity_baseline())
-  expect_equal(res$validation_registry$baseline$fold_1$pre_periods, 1980:1983)
+  expect_equal(res$metadata$baseline, sensitivity_baseline())
+  fold <- res$validation$runs$baseline$fold_1
+  expect_equal(fold$config$pre_periods, 1980:1983)
 })
 
 test_that("held-out outcomes and predictors cannot change training weights", {
@@ -37,12 +42,15 @@ test_that("held-out outcomes and predictors cannot change training weights", {
   smoking$retprice[smoking$year >= 1984] <-
     smoking$retprice[smoking$year >= 1984] * 1000
   changed <- validation_study(smoking)
-  expect_equal(ref$validation_weights, changed$validation_weights)
+  expect_equal(fold_weights(ref), fold_weights(changed))
   expect_equal(
-    ref$validation_paths$synthetic, changed$validation_paths$synthetic
+    ref$validation$paths$synthetic, changed$validation$paths$synthetic
   )
-  expect_gt(changed$validation$rmse, ref$validation$rmse + 900)
-  expect_false(isTRUE(all.equal(ref$weights, changed$weights)))
+  change <- changed$validation$estimates$rmse - ref$validation$estimates$rmse
+  expect_gt(change, 900)
+  expect_false(isTRUE(all.equal(
+    baseline_weights(ref), baseline_weights(changed)
+  )))
 })
 
 test_that("post-treatment missingness cannot affect validation", {
@@ -50,9 +58,9 @@ test_that("post-treatment missingness cannot affect validation", {
   ref <- validation_study(smoking)
   smoking$cigsale[smoking$year >= 1989] <- NA_real_
   changed <- validation_study(smoking)
-  expect_equal(ref$validation, changed$validation)
-  expect_equal(ref$validation_paths, changed$validation_paths)
-  expect_equal(ref$validation_weights, changed$validation_weights)
+  expect_equal(ref$validation$estimates, changed$validation$estimates)
+  expect_equal(ref$validation$paths, changed$validation$paths)
+  expect_equal(fold_weights(ref), fold_weights(changed))
   expect_equal(changed$estimates$status, "failed")
 })
 
@@ -64,19 +72,19 @@ test_that("rolling folds pool errors and retain incomplete designs", {
     )),
     bad = list(predictors = "absent")
   ), 1989:2000, validation_windows = list(1984:1985, 1987:1988))
-  expect_equal(nrow(res$validation), 6)
-  paths <- subset(res$validation_paths, spec_id == "baseline")
+  expect_equal(nrow(res$validation$estimates), 6)
+  paths <- subset(res$validation$paths, spec_id == "baseline")
   expect_equal(res$estimates$validation_rmse[1], sqrt(mean(paths$gap^2)))
   expect_equal(
-    subset(res$validation, spec_id == "lag")$status, c("failed", "ok")
+    subset(res$validation$estimates, spec_id == "lag")$status, c("failed", "ok")
   )
   expect_true(all(is.na(res$estimates$validation_rmse[2:3])))
   expect_true(is.finite(res$estimates$att[2]))
-  failed <- subset(res$validation, status == "failed")
+  failed <- subset(res$validation$estimates, status == "failed")
   expect_equal(nrow(failed), 3)
   expect_true(all(nzchar(failed$message)))
   expect_length(
-    res$validation_registry$lag$fold_1$special_predictors[[1]][[2]], 0
+    res$validation$runs$lag$fold_1$config$special_predictors[[1]][[2]], 0
   )
 })
 
@@ -103,16 +111,16 @@ test_that("clipping cannot repair an inadmissible original design", {
     )),
     identity = list(outcome = "retprice")
   ))
-  expect_equal(res$validation$status, c("ok", "failed", "failed"))
+  expect_equal(res$validation$estimates$status, c("ok", "failed", "failed"))
 })
 
 test_that("missing validation observations fail without shortening scoring", {
   data(smoking)
   smoking$cigsale[smoking$state_id == 1 & smoking$year == 1985] <- NA_real_
   res <- validation_study(smoking)
-  expect_equal(res$validation$status, "failed")
+  expect_equal(res$validation$estimates$status, "failed")
   expect_true(is.na(res$estimates$validation_rmse))
-  expect_equal(res$validation$n_validation, 5)
+  expect_equal(res$validation$estimates$n_validation, 5)
 })
 
 test_that("excluded units outside fold time do not invalidate clean pools", {
@@ -123,8 +131,8 @@ test_that("excluded units outside fold time do not invalidate clean pools", {
   augmented <- rbind(smoking, extra)
   res <- validation_study(augmented, excluded_donors = 999)
   ref <- validation_study(smoking)
-  expect_equal(res$validation_paths, ref$validation_paths)
-  expect_equal(res$validation_weights, ref$validation_weights)
+  expect_equal(res$validation$paths, ref$validation$paths)
+  expect_equal(fold_weights(res), fold_weights(ref))
 })
 
 test_that("a declared threshold flags a subset without dropping attempts", {
@@ -168,8 +176,8 @@ test_that("legacy configurations validate without changing the policy date", {
     validation_windows = list(1984:1988)
   )
   ref <- validation_study(smoking)
-  expect_equal(res$validation_weights, ref$validation_weights)
-  expect_equal(res$validation_paths, ref$validation_paths)
+  expect_equal(fold_weights(res), fold_weights(ref))
+  expect_equal(res$validation$paths, ref$validation$paths)
   expect_equal(res$metadata$treatment_time, 1989)
   baseline$special.predictors <- NULL
   without_special <- synth_sensitivity(
@@ -177,7 +185,7 @@ test_that("legacy configurations validate without changing the policy date", {
     interface = "dataprep", treatment_time = 1989,
     validation_windows = list(1984:1988)
   )
-  expect_equal(without_special$validation$status, "ok")
+  expect_equal(without_special$validation$estimates$status, "ok")
   expect_true(is.finite(without_special$estimates$validation_rmse))
 })
 
@@ -193,10 +201,10 @@ test_that("default pools and named treated units keep the original donors", {
     res <- synth_sensitivity(panel, baseline, list(), 1989:2000,
       validation_windows = list(1984:1988)
     )
-    expect_equal(res$validation_weights, ref$validation_weights)
-    expect_equal(res$validation_paths, ref$validation_paths)
+    expect_equal(fold_weights(res), fold_weights(ref))
+    expect_equal(res$validation$paths, ref$validation$paths)
     expect_setequal(
-      res$validation_registry$baseline$fold_1$controls, c(1, 2, 4, 5)
+      res$validation$runs$baseline$fold_1$config$controls, c(1, 2, 4, 5)
     )
   }
 })
@@ -211,9 +219,9 @@ test_that("folds preserve the native minimum donor requirement", {
       validation_windows = list(1984:1988)
     )
     expect_equal(res$estimates$status, "failed")
-    expect_equal(res$validation$status, "failed")
+    expect_equal(res$validation$estimates$status, "failed")
     expect_true(is.na(res$estimates$validation_rmse))
-    expect_match(res$validation$message, "at least two control units")
+    expect_match(res$validation$estimates$message, "at least two control units")
   }
 })
 
@@ -224,7 +232,7 @@ test_that("fold warnings keep scores and preserve final-fit status", {
     synth = function(..., genoud = FALSE, quadopt = "ipop") {
       args <- list(...)
       if (args$data.prep.obj$tag$synth_data_treatment_time < 1989) {
-        warning("validation fit diagnostic")
+        for (i in 1:2) warning("validation fit diagnostic")
       }
       original(..., genoud = genoud, quadopt = quadopt)
     },
@@ -232,10 +240,10 @@ test_that("fold warnings keep scores and preserve final-fit status", {
   )
   res <- validation_study(smoking)
   expect_equal(res$estimates$status, "ok")
-  expect_equal(res$validation$status, "warning")
+  expect_equal(res$validation$estimates$status, "warning")
   expect_equal(res$estimates$validation_status, "warning")
   expect_true(is.finite(res$estimates$validation_rmse))
-  expect_match(res$validation_warnings$message, "validation fit diagnostic")
+  expect_equal(res$validation$warnings$message, "validation fit diagnostic")
 })
 
 test_that("validation plots handle missing scores and estimates", {

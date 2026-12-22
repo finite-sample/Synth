@@ -7,13 +7,17 @@ test_that("baseline matches synth with aligned weights and common ATT", {
     smoking, baseline, list(baseline = list()), 1989:2000
   )
   expect_s3_class(res, "synth_sensitivity")
-  expect_equal(res$weights$weight, as.numeric(fit$solution.w), tolerance = 1e-9)
+  expect_named(res, c("estimates", "paths", "warnings", "runs", "metadata"))
+  expect_false("version" %in% names(res$metadata))
+  expect_equal(res$runs$baseline$prepared$Y0plot, dp$Y0plot)
+  expect_equal(baseline_weights(res), fit$solution.w, tolerance = 1e-9)
   cf <- as.numeric(dp$Y0plot %*% fit$solution.w)
   expect_equal(res$paths$synthetic, cf, tolerance = 1e-9)
   post <- rownames(dp$Y1plot) %in% 1989:2000
   expect_equal(res$estimates$att, mean((dp$Y1plot - cf)[post]))
   expect_equal(res$estimates$fit_rmse, sqrt(as.numeric(fit$loss.v)))
   expect_equal(as.data.frame(res), res$estimates)
+  expect_equal(rownames(as.data.frame(res, row.names = "policy")), "policy")
   expect_equal(summary(res)$attempted, 1)
 })
 
@@ -26,9 +30,9 @@ test_that("donor reordering and invalid designs do not affect other fits", {
   ), 1989:2000)
   expect_equal(nrow(res$estimates), 4)
   expect_equal(res$estimates$att[1], res$estimates$att[2], tolerance = 1e-9)
-  expect_equal(res$failures$spec_id, "invalid")
+  expect_equal(failed_designs(res)$spec_id, "invalid")
   expect_true(is.finite(res$estimates$att[4]))
-  expect_equal(res$registry$reversed$controls, c(5, 4, 2, 1))
+  expect_equal(res$runs$reversed$config$controls, c(5, 4, 2, 1))
 })
 
 test_that("identity, contamination and all predictor windows are checked", {
@@ -44,7 +48,7 @@ test_that("identity, contamination and all predictor windows are checked", {
     repeated = list(controls = c(1, 1, 2))
   )
   res <- synth_sensitivity(smoking, sensitivity_baseline(), invalid, 1989:2000)
-  expect_equal(nrow(res$failures), length(invalid))
+  expect_equal(summary(res)$failed, length(invalid))
   expect_equal(res$estimates$status[1], "ok")
   bad <- synth_sensitivity(smoking, sensitivity_baseline(), list(), 1989:2000,
     excluded_donors = 1
@@ -85,10 +89,10 @@ test_that("legacy dataprep configurations retain special windows", {
   )
   fit <- synth(ref)
   expect_equal(
-    res$weights$weight[res$weights$spec_id == "baseline"],
+    as.numeric(baseline_weights(res)),
     as.numeric(fit$solution.w)
   )
-  expect_equal(res$registry$short$time.predictors.prior, 1980:1988)
+  expect_equal(res$runs$short$config$time.predictors.prior, 1980:1988)
   expect_equal(res$estimates$status, c("ok", "ok"))
 })
 
@@ -118,7 +122,7 @@ test_that("post-treatment outcomes never affect fitted weights", {
   changed <- synth_sensitivity(
     smoking, sensitivity_baseline(), list(), 1989:2000
   )
-  expect_equal(ref$weights, changed$weights)
+  expect_equal(baseline_weights(ref), baseline_weights(changed))
   expect_equal(changed$estimates$att - ref$estimates$att, 1000)
 })
 
@@ -129,8 +133,8 @@ test_that("custom weights cannot move to different matching variables", {
     special = list(special_predictors = list(list("cigsale", 1980, "mean"))),
     window = list(pre_periods = 1984:1988)
   ), 1989:2000, synth_args = list(custom.v = c(0.9, 0.1)))
-  expect_equal(res$failures$spec_id, c("predictor", "special"))
-  expect_true(all(grepl("custom.v", res$failures$message, fixed = TRUE)))
+  expect_equal(failed_designs(res)$spec_id, c("predictor", "special"))
+  expect_true(all(grepl("custom.v", failed_designs(res)$message, fixed = TRUE)))
   expect_true(all(is.finite(res$estimates$att[c(1, 4)])))
 })
 
@@ -217,7 +221,7 @@ test_that("search warnings distinguish selected and unused candidates", {
     } else {
       "selected candidate was not confirmed converged"
     })
-    expect_equal(res$fits$baseline$rgV.optim$out.list$convcode, c(code, 1))
+    expect_equal(res$runs$baseline$fit$rgV.optim$out.list$convcode, c(code, 1))
     expect_true(is.finite(res$estimates$att))
   }
 })
@@ -302,7 +306,9 @@ test_that("malformed overrides stay in the failure log", {
     malformed = list(special_predictors = list(list("cigsale", 1980)))
   ), 1989:2000)
   expect_equal(res$estimates$status, rep("failed", 3))
-  expect_equal(res$failures$spec_id, c("baseline", "unnamed", "malformed"))
+  expect_equal(
+    failed_designs(res)$spec_id, c("baseline", "unnamed", "malformed")
+  )
   expect_equal(nrow(res$paths), 0)
 })
 
@@ -311,7 +317,7 @@ test_that("omitted pre-periods use all observed pretreatment periods", {
   baseline <- sensitivity_baseline()
   baseline$pre_periods <- NULL
   res <- synth_sensitivity(smoking, baseline, list(), 1989:2000)
-  expect_equal(res$registry$baseline$pre_periods, 1970:1988)
+  expect_equal(res$runs$baseline$config$pre_periods, 1970:1988)
   expect_true(is.finite(res$estimates$att))
 })
 
@@ -319,7 +325,7 @@ test_that("large finite pre-period gaps retain finite RMS summaries", {
   data(smoking)
   smoking$cigsale[smoking$state_id == 3 & smoking$year == 1970] <- 1e200
   res <- synth_sensitivity(smoking, sensitivity_baseline(), list(), 1989:2000)
-  expect_equal(nrow(res$failures), 0)
+  expect_equal(summary(res)$failed, 0)
   expect_equal(res$estimates$pre_rmse / 1e200, 1 / sqrt(19))
   expect_true(is.finite(res$estimates$fit_rmse))
 })
@@ -336,7 +342,7 @@ test_that("large finite post-treatment gaps retain finite ATT", {
   for (case in cases) {
     smoking$cigsale[smoking$state_id == 3 & smoking$year >= 1989] <- case$gaps
     res <- synth_sensitivity(smoking, sensitivity_baseline(), list(), 1989:2000)
-    expect_equal(nrow(res$failures), 0)
+    expect_equal(summary(res)$failed, 0)
     if (case$expected == 0) {
       expect_equal(res$estimates$att, 0)
     } else {
@@ -362,7 +368,7 @@ test_that("RMS is stable across scales and nonfinite summaries fail", {
   expect_equal(res$estimates$status, "failed")
   expect_true(all(is.na(res$estimates[c("att", "pre_rmse", "fit_rmse")])))
   expect_equal(nrow(res$paths), 0)
-  expect_match(res$failures$message, "nonfinite summary")
+  expect_match(failed_designs(res)$message, "nonfinite summary")
 })
 
 test_that("dispersion is stable and excludes nonfinite estimates", {

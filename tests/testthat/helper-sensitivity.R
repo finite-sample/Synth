@@ -6,3 +6,11 @@ sensitivity_baseline <- function() {
     special_predictors = list(list("cigsale", c(1980, 1988), "mean"))
   )
 }
+
+baseline_weights <- function(result) {
+  result$runs$baseline$fit$solution.w
+}
+
+failed_designs <- function(result) {
+  result$estimates[result$estimates$status == "failed", , drop = FALSE]
+}

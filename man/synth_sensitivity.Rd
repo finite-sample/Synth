@@ -81,7 +81,7 @@ and marks fits with warnings using crosses.
 Warnings can arise from candidate solves during predictor-weight search even
 when the selected solution converges. Search warnings report the selected
 candidate's convergence separately; the selected starting point's optimizer
-table remains in \code{fits}. Donor optimization warnings identify search trials
+table remains in the native fit. Donor optimization warnings identify search trials
 and the final weight solve separately. A warning status records a computational
 diagnostic, not a claim
 that the selected solution failed. Native \code{synth()} fits also emit donor
@@ -126,26 +126,21 @@ are logged as failed designs.
 \code{synth_sensitivity()} returns an S3 object with:
 \describe{
 \item{estimates}{Data frame with \code{spec_id}, \code{att}, \code{pre_rmse},
-\code{fit_rmse}, \code{n_donors} and \code{status}, one row per attempt.
+\code{fit_rmse}, \code{n_donors} and \code{status}, one row per attempt. Failed rows include \code{exception_type} and \code{message}.
 When validation is requested, also includes \code{validation_rmse},
 \code{validation_status} and, if a cutoff was declared, \code{validation_pass}.}
 \item{paths}{Tidy data frame of observed, synthetic and gap trajectories.}
-\item{weights}{Tidy data frame of unrounded donor weights.}
-\item{failures, warnings}{Data frames preserving exceptions and warnings.}
-\item{registry, baseline}{Merged configurations and the original baseline.}
-\item{fits, prepared}{Native \code{synth()} and preparation objects keyed by
-specification, preserving predictor weights and optimizer diagnostics.}
-\item{validation}{One row per design and fold: \code{spec_id}, \code{fold_id},
-\code{rmse}, \code{n_train}, \code{n_validation}, \code{status},
-\code{exception_type} and \code{message}. Training counts describe available
-earlier periods, not just periods used in the fitting objective.}
-\item{validation_paths, validation_weights, validation_warnings}{Held-out
-trajectories, donor weights and warnings with specification and fold IDs.}
-\item{validation_registry, validation_fits, validation_prepared}{Attempted
-configurations and native fitting/preparation objects, nested by specification
-and fold ID. Configurations retain their original windows if the original
-design fails its checks; otherwise they record the clipped training windows.}
-\item{metadata}{Common periods, exclusions, interface, package version and
+\item{warnings}{Distinct warning messages for each specification.}
+\item{runs}{One entry per specification with its \code{config} and, on
+success, \code{prepared} data and native \code{fit}. For example,
+\code{runs$baseline$fit$solution.w} gives the unrounded donor weights.}
+\item{validation}{Present when windows are supplied. Contains \code{estimates},
+\code{paths}, \code{warnings} and \code{runs}. Each estimates row reports one
+specification and fold, its RMSE, training and validation period counts,
+status and any error. Training counts include all available earlier periods.
+Paths contain only held-out periods. Runs are keyed by specification then
+fold, for example \code{validation$runs$baseline$fold_1}.}
+\item{metadata}{Original baseline, common periods, exclusions, interface and
 resolved solver arguments.}
 }
 \code{summary()} returns a one-row dispersion data frame.
