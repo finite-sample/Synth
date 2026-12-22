@@ -94,14 +94,11 @@
         paths = data.frame(
           time = context$times, observed = observed,
           synthetic = synthetic, gap = gap
-        ),
-        weights = data.frame(
-          donor = colnames(dp$Y0plot), weight = as.numeric(w)
         )
       )
     },
     warning = function(w) {
-      fit_warnings <<- c(fit_warnings, conditionMessage(w))
+      fit_warnings <<- union(fit_warnings, conditionMessage(w))
       invokeRestart("muffleWarning")
     }
   ), error = identity)
@@ -118,4 +115,42 @@
       status = if (length(fit_warnings)) "warning" else "ok"
     ), output)
   }
+}
+
+.sensitivity_record <- function(id, metrics, output) {
+  paths <- data.frame(
+    time = numeric(), observed = numeric(),
+    synthetic = numeric(), gap = numeric()
+  )
+  if (output$status != "failed") {
+    metrics[names(output$statistics)] <- output$statistics
+    paths <- output$paths
+  }
+  messages <- output$warnings
+  list(
+    estimates = data.frame(
+      id, metrics, n_donors = output$n_donors, status = output$status,
+      exception_type = output$exception_type %||% NA_character_,
+      message = output$message %||% NA_character_
+    ),
+    paths = cbind(id[rep(1L, nrow(paths)), , drop = FALSE], paths),
+    warnings = data.frame(
+      id[rep(1L, length(messages)), , drop = FALSE], message = messages
+    ),
+    run = list(
+      config = output$config, fit = output$fit, prepared = output$prepared
+    )
+  )
+}
+
+.sensitivity_tables <- function(records) {
+  bind <- function(field) {
+    table <- do.call(rbind, unname(lapply(records, `[[`, field)))
+    rownames(table) <- NULL
+    table
+  }
+  list(
+    estimates = bind("estimates"), paths = bind("paths"),
+    warnings = bind("warnings")
+  )
 }

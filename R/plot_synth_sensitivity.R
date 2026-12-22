@@ -56,7 +56,7 @@ plot.synth_sensitivity <- function(x, type = c("specification_curve", "paths"),
         lty = c(1, rep(2, length(paths))), cex = .8
       )
       graphics::mtext(
-        paste(nrow(x$failures), "failed attempts (see failures)"),
+        paste(sum(x$estimates$status == "failed"), "failed attempts"),
         side = 3, cex = .8
       )
     }

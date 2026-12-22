@@ -42,7 +42,7 @@ specifications <- list(
 res <- synth_sensitivity(smoking, baseline, specifications, att_periods = 1989:2000)
 as.data.frame(res)
 summary(res)
-res$failures
+subset(res$estimates, status == "failed")
 ```
 
 `res$estimates`, also returned by `as.data.frame(res)`, has one row per design.
@@ -66,15 +66,14 @@ The spread across designs is not a confidence interval.
 
 ```{r paths}
 plot(res, type = "paths")
-head(res$weights)
+res$runs$baseline$fit$solution.w
 head(res$paths)
 ```
 
-`res$registry` preserves each merged configuration; `res$baseline` preserves
-the original baseline. `res$metadata` records the common periods, exclusions,
-package version and resolved solver arguments. Native fits and preparation
-objects remain in `res$fits` and `res$prepared`, including predictor weights
-and optimizer output. Save the result with `saveRDS()` alongside the original
+Each entry in `res$runs` records the design in `config`. Successful runs
+also retain the prepared data and native fit, including predictor weights
+and optimizer output. `res$metadata` records the original baseline, common
+periods, exclusions and solver arguments. Save the result with `saveRDS()` alongside the original
 panel and the code declaring the registry.
 
 For the older interface, use `interface = "dataprep"`, specify
