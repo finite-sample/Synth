@@ -427,3 +427,20 @@ test_that("predictor and optimization periods precede treatment numerically", {
   cfg$special.predictors <- list(list("x", "10", "mean"))
   expect_error(.sensitivity_periods(cfg, context), "strictly pre-treatment")
 })
+
+test_that("period labels are numeric before preparation and validation", {
+  context <- list(layout = .sensitivity_interface("synth_data"),
+                  times = 1:12, treatment_time = 12)
+  cfg <- list(pre_periods = c("1", "2", "9", "10"),
+              special_predictors = list(list("x", c("9", "10"), "mean")))
+  checked <- .sensitivity_periods(cfg, context)
+  expect_equal(checked$pre_periods, c(1, 2, 9, 10))
+  expect_equal(checked$special_predictors[[1]][[2]], c(9, 10))
+})
+
+test_that("abbreviated special predictors cannot bypass the period check", {
+  data(smoking)
+  b <- list(special.predictor = list(list("cigsale", 1990, "mean")))
+  expect_error(synth_sensitivity(smoking, b, list(), 1989, interface = "dataprep",
+                                 treatment_time = 1989), "exact, unique")
+})
