@@ -15,7 +15,8 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
     stop("treatment_time must be one finite number")
   }
   if (interface == "synth_data" &&
-        !identical(treatment_time, baseline$treatment_time)) {
+        (!is.numeric(baseline$treatment_time) ||
+         !isTRUE(treatment_time == baseline$treatment_time))) {
     stop("treatment_time must agree with baseline$treatment_time")
   }
   if (!is.numeric(excluded_donors) || anyNA(excluded_donors)) {
