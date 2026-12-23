@@ -23,8 +23,9 @@
 
 .sensitivity_periods <- function(cfg, context) {
   check <- function(x, name) {
-    if (!length(x) || anyNA(x) || anyDuplicated(x) ||
-          any(!x %in% context$times) || any(x >= context$treatment_time)) {
+    index <- match(x, context$times)
+    if (!length(index) || anyNA(index) || anyDuplicated(index) ||
+          any(context$times[index] >= context$treatment_time)) {
       stop(paste(
         name, "must contain unique observed strictly pre-treatment periods"
       ))
