@@ -51,7 +51,7 @@
         registry[[name]], fold_context,
         configure = function(cfg) {
           check_design(cfg, specifications[[name]], name)
-          .sensitivity_periods(cfg, context)
+          cfg <- .sensitivity_periods(cfg, context)
           for (field in layout$periods) {
             cfg[[field]] <- cfg[[field]][cfg[[field]] < min(window)]
           }
