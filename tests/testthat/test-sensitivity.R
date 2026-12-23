@@ -400,3 +400,17 @@ test_that("dispersion preserves small spreads at large common levels", {
     expect_equal(summary(object)$std / case$expected, 1)
   }
 })
+
+test_that("ATT periods are compared on the panel time scale", {
+  data(smoking)
+  smoking$year <- smoking$year - 1979
+  b <- sensitivity_baseline()
+  b$treatment_time <- 10
+  b$pre_periods <- 1:9
+  b$special_predictors[[1]][[2]] <- c(1, 9)
+  # Lexicographically "9" sorts after "10", but it precedes treatment.
+  expect_error(synth_sensitivity(smoking, b, list(), "9"), "att_periods")
+  expect_error(synth_sensitivity(smoking, b, list(), factor("9")), "att_periods")
+  expect_equal(synth_sensitivity(smoking, b, list(), "10")$estimates$att,
+               synth_sensitivity(smoking, b, list(), 10)$estimates$att)
+})
