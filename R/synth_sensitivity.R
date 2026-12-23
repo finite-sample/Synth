@@ -52,6 +52,13 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
     stop("The initial sensitivity interface supports quadopt = 'ipop' only")
   }
 
+  # do.call() would otherwise accept abbreviations that bypass period checks.
+  prepare <- if (interface == "synth_data") synth_data else dataprep
+  if (length(baseline) != length(names(baseline)) ||
+        anyDuplicated(names(baseline)) ||
+        any(!names(baseline) %in% names(formals(prepare)))) {
+    stop("Use exact, unique preparation argument names in baseline")
+  }
   layout <- .sensitivity_interface(interface)
   unit_col <- baseline[[layout$unit]]
   time_col <- baseline[[layout$time]]

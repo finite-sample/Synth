@@ -30,14 +30,20 @@
         name, "must contain unique observed strictly pre-treatment periods"
       ))
     }
+    context$times[index]
   }
-  for (field in context$layout$periods) check(cfg[[field]], field)
-  for (special in cfg[[context$layout$special]]) {
+  for (field in context$layout$periods) {
+    cfg[[field]] <- check(cfg[[field]], field)
+  }
+  key <- context$layout$special
+  for (i in seq_along(cfg[[key]])) {
+    special <- cfg[[key]][[i]]
     if (length(special) != 3) {
       stop("Each special predictor must have three entries")
     }
-    check(special[[2]], context$layout$special)
+    cfg[[key]][[i]][[2]] <- check(special[[2]], key)
   }
+  cfg
 }
 
 .sensitivity_fit <- function(panel, cfg, context, configure, summarize) {
@@ -46,7 +52,7 @@
   output <- tryCatch(withCallingHandlers(
     {
       cfg <- configure(cfg)
-      .sensitivity_periods(cfg, context)
+      cfg <- .sensitivity_periods(cfg, context)
       dp <- context$layout$prepare(panel, cfg)
       donor_ids <- as.numeric(colnames(dp$Y0plot))
       n_donors <- length(donor_ids)
