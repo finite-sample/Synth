@@ -67,12 +67,14 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
   if (any(!excluded_donors %in% panel[[unit_col]])) {
     stop("excluded_donors contains unit ids absent from the panel")
   }
+  if (!is.numeric(panel[[time_col]])) stop("Panel times must be numeric")
   times <- sort(unique(panel[[time_col]]))
   pre <- times[times < treatment_time]
   if (!length(pre)) stop("At least one pre-treatment period is required")
-  if (!length(att_periods) || anyNA(att_periods) ||
-        anyDuplicated(att_periods) || any(!att_periods %in% times) ||
-        any(att_periods < treatment_time)) {
+  # Compare observed times, since character labels order "9" after "10".
+  att_index <- match(att_periods, times)
+  if (!length(att_index) || anyNA(att_index) || anyDuplicated(att_index) ||
+        any(times[att_index] < treatment_time)) {
     stop("att_periods must be unique observed post-treatment periods")
   }
   windows <- .sensitivity_windows(
@@ -142,7 +144,7 @@ synth_sensitivity <- function(panel, baseline, specifications, att_periods,
   }
   summarize <- function(gap, fit_periods) {
     list(
-      att = mean(gap[match(att_periods, times)]),
+      att = mean(gap[att_index]),
       pre_rmse = .sensitivity_rms(gap[match(pre, times)]),
       fit_rmse = .sensitivity_rms(gap[match(fit_periods, times)])
     )
