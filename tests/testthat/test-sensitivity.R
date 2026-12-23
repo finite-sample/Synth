@@ -410,9 +410,13 @@ test_that("ATT periods are compared on the panel time scale", {
   b$special_predictors[[1]][[2]] <- c(1, 9)
   # Lexicographically "9" sorts after "10", but it precedes treatment.
   expect_error(synth_sensitivity(smoking, b, list(), "9"), "att_periods")
-  expect_error(synth_sensitivity(smoking, b, list(), factor("9")), "att_periods")
-  expect_equal(synth_sensitivity(smoking, b, list(), "10")$estimates$att,
-               synth_sensitivity(smoking, b, list(), 10, treatment_time = 10)$estimates$att)
+  expect_error(
+    synth_sensitivity(smoking, b, list(), factor("9")), "att_periods"
+  )
+  expect_equal(
+    synth_sensitivity(smoking, b, list(), "10")$estimates$att,
+    synth_sensitivity(smoking, b, list(), 10, treatment_time = 10)$estimates$att
+  )
 })
 
 test_that("predictor and optimization periods precede treatment numerically", {
@@ -422,7 +426,9 @@ test_that("predictor and optimization periods precede treatment numerically", {
   for (field in context$layout$periods) {
     invalid <- cfg
     invalid[[field]] <- "10"
-    expect_error(.sensitivity_periods(invalid, context), "strictly pre-treatment")
+    expect_error(
+      .sensitivity_periods(invalid, context), "strictly pre-treatment"
+    )
   }
   cfg$special.predictors <- list(list("x", "10", "mean"))
   expect_error(.sensitivity_periods(cfg, context), "strictly pre-treatment")
@@ -441,6 +447,9 @@ test_that("period labels are numeric before preparation and validation", {
 test_that("abbreviated special predictors cannot bypass the period check", {
   data(smoking)
   b <- list(special.predictor = list(list("cigsale", 1990, "mean")))
-  expect_error(synth_sensitivity(smoking, b, list(), 1989, interface = "dataprep",
-                                 treatment_time = 1989), "exact, unique")
+  expect_error(
+    synth_sensitivity(smoking, b, list(), 1989, interface = "dataprep",
+                      treatment_time = 1989),
+    "exact, unique"
+  )
 })
